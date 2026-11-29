@@ -1,0 +1,68 @@
+{
+  "note": "Meshy 生成清单。style 会拼在每条 prompt 前面，保证同一套美术风格。生成后 GLB 丢进 file 指定路径即可被游戏自动加载。",
+  "style": "stylized low-poly cartoon game asset, Plants vs Zombies inspired, bright saturated colors, clean smooth surfaces, soft studio lighting, single isolated object, plain background",
+  "defaults": {
+    "mode": "text-to-3d",
+    "model_type": "smart-topology",
+    "ai_model": "meshy-t2.5",
+    "texture_resolution": "2k",
+    "target_formats": "glb",
+    "estimated_credits": { "preview": 5, "refine": 10 }
+  },
+  "models": [
+    {
+      "key": "peashooter",
+      "title": "豌豆射手",
+      "file": "assets/models/peashooter.glb",
+      "target_polycount": 2500,
+      "prompt": "a pea-shooter plant character: round bright green head with one long green tube snout pointing forward like a cannon barrel, short green stem, two small leaves at the base, big friendly cartoon eyes on the front",
+      "prompt_zh": "卡通风格低多边形游戏角色：豌豆射手植物，圆圆的亮绿色脑袋，前方一根绿色炮管状的嘴，短茎，底部两片小叶子，正面一对可爱的大眼睛，表面干净，纯色背景，单个物体"
+    },
+    {
+      "key": "sunflower",
+      "title": "向日葵",
+      "file": "assets/models/sunflower.glb",
+      "target_polycount": 2500,
+      "prompt": "a sunflower plant character: big round yellow petals around a warm brown textured face with cartoon eyes and a small smile, green stem, two green leaves, standing upright, front view",
+      "prompt_zh": "卡通风格低多边形游戏角色：向日葵植物，一圈黄色花瓣围绕棕色的花心，花心上有卡通眼睛和小微笑，绿色茎和两片绿叶，竖直站立，正面视角，纯色背景，单个物体"
+    },
+    {
+      "key": "wallnut",
+      "title": "坚果墙",
+      "file": "assets/models/wallnut.glb",
+      "target_polycount": 2000,
+      "prompt": "a walnut character: tall oval brown nut shell with a lighter cream belly, cartoon eyes and a small worried mouth, no arms or legs, standing upright, front view",
+      "prompt_zh": "卡通风格低多边形游戏角色：坚果墙，竖立的椭圆形棕色核桃壳，肚皮是浅奶油色，有卡通眼睛和担心的表情，没有手脚，竖直站立，正面视角，纯色背景，单个物体"
+    },
+    {
+      "key": "cherrybomb",
+      "title": "樱桃炸弹",
+      "file": "assets/models/cherrybomb.glb",
+      "target_polycount": 2000,
+      "prompt": "two round glossy red cherries side by side joined by green stems, each cherry has an angry cartoon face, a short lit fuse on top, small green leaf, front view",
+      "prompt_zh": "卡通风格低多边形游戏角色：两颗并排的红色樱桃，绿色果柄相连，每颗樱桃有生气的卡通表情，顶部一根短引线，表面光亮圆润，正面视角，纯色背景，单个物体"
+    },
+    {
+      "key": "potatomine",
+      "title": "土豆地雷",
+      "file": "assets/models/potatomine.glb",
+      "target_polycount": 1800,
+      "prompt": "a potato landmine character: low flat brown potato with cartoon eyes, a small red light bulb on top, sitting in a small mound of dark soil, front view",
+      "prompt_zh": "卡通风格低多边形游戏角色：土豆地雷，矮扁的棕色土豆，有卡通眼睛，头顶一个小红灯，坐在一小堆深色泥土中，正面视角，纯色背景，单个物体"
+    },
+    {
+      "key": "zombie",
+      "title": "普通僵尸",
+      "file": "assets/models/zombie.glb",
+      "target_polycount": 3000,
+      "prompt": "a cartoon zombie character: grey-green skin, dark tattered suit and tie, torn shirt sleeves, both arms stretched straight forward, blank staring eyes and open mouth, slouched pose, standing, front view",
+      "prompt_zh": "卡通风格低多边形游戏角色：僵尸，灰绿色皮肤，破烂的深色西装和领带，袖子撕裂，双臂向前伸直，眼神呆滞嘴巴张开，驼背站立，正面视角，纯色背景，单个物体"
+    }
+  ],
+  "reuse": {
+    "snowpea": "复用 peashooter，染色 #9fe4ff（assets.js 里 alias/tint）",
+    "repeater": "复用 peashooter，染色 #3f8f1f",
+    "conehead": "复用 zombie，引擎里给他戴锥桶（models.js buildZombieHat）",
+    "buckethead": "复用 zombie，引擎里给他戴铁桶"
+  }
+}

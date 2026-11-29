@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>鏈濆悜瀵圭収</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #2a3a1e; overflow: hidden; }
+  canvas { display: block; }
+  .labels { position: fixed; inset: auto 0 10px 0; display: flex; justify-content: space-around;
+            color: #fff; font: 16px ui-monospace, monospace; }
+</style>
+<script type="importmap">
+{ "imports": { "three": "../vendor/three.module.js", "three/addons/": "../vendor/" } }
+</script>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="labels" id="labels"></div>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/GLTFLoader.js';
+
+const params = new URLSearchParams(location.search);
+const modelPath = params.get('m') || '../assets/models/peashooter.glb';
+const tilts = [0, 0, 0, 0];
+const faces = [0, 90, 180, 270];
+
+const canvas = document.getElementById('c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setSize(window.innerWidth, window.innerHeight, false);
+renderer.setPixelRatio(1);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x2a3a1e);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x445522, 2.2));
+const sun = new THREE.DirectionalLight(0xffffff, 2.4);
+sun.position.set(4, 8, 6);
+scene.add(sun);
+
+const camera = new THREE.PerspectiveCamera(32, window.innerWidth / window.innerHeight, 0.1, 100);
+camera.position.set(0, 2.2, 11);
+camera.lookAt(0, 0.6, 0);
+
+const grid = new THREE.GridHelper(20, 20, 0x557733, 0x445522);
+scene.add(grid);
+
+document.getElementById('labels').innerHTML = tilts
+  .map((t, i) => `<span>tilt ${t}${faces[i] ? ' / face ' + faces[i] : ''}</span>`).join('');
+
+const loader = new GLTFLoader();
+loader.load(modelPath, (gltf) => {
+  const src = gltf.scene;
+  tilts.forEach((tiltDeg, i) => {
+    const root = src.clone(true);
+    const tilt = new THREE.Group();
+    tilt.rotation.x = THREE.MathUtils.degToRad(tiltDeg);
+    tilt.add(root);
+
+    const yaw = new THREE.Group();
+    yaw.rotation.y = THREE.MathUtils.degToRad(faces[i]);
+    yaw.add(tilt);
+
+    const holder = new THREE.Group();
+    holder.add(yaw);
+
+    // 褰掍竴鍖栵細楂?1.2锛岃惤鍦板眳涓紙鍏堝綊涓€鍖栵紝鍐嶆憜浣嶇疆锛屽惁鍒欎細褰卞搷鍖呭洿鐩掍腑蹇冿級
+    const box = new THREE.Box3().setFromObject(holder);
+    const size = new THREE.Vector3();
+    box.getSize(size);
+    yaw.scale.setScalar(1.2 / (size.y || 1));
+    const box2 = new THREE.Box3().setFromObject(holder);
+    const c = new THREE.Vector3();
+    box2.getCenter(c);
+    yaw.position.x -= c.x;
+    yaw.position.z -= c.z;
+    yaw.position.y -= box2.min.y;
+
+    holder.position.x = (i - 1.5) * 3.2;
+    scene.add(holder);
+  });
+  renderer.render(scene, camera);
+  document.title = 'ready';
+}, undefined, (err) => {
+  document.title = 'error: ' + err;
+});
+
+function tick() {
+  requestAnimationFrame(tick);
+  renderer.render(scene, camera);
+}
+tick();
+</script>
+</body>
+</html>
