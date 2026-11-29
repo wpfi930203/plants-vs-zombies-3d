@@ -233,10 +233,10 @@ export function createWorld(canvas) {
     return raycaster.intersectObjects(objects, true);
   }
 
-  function worldToCell(p) {    if (!p) return null;
+  function worldToCell(p, laneCount = LANES) {    if (!p) return null;
     const c = Math.round((p.x - colX(0)) / CELL);
     const l = Math.round((p.z - laneZ(0)) / CELL);
-    if (c < 0 || c >= COLS || l < 0 || l >= LANES) return null;
+    if (c < 0 || c >= COLS || l < 0 || l >= laneCount) return null;
     // 只接受落点离格子中心不太远的
     if (Math.abs(p.x - colX(c)) > CELL * 0.62) return null;
     if (Math.abs(p.z - laneZ(l)) > CELL * 0.62) return null;

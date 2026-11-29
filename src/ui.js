@@ -7,6 +7,7 @@ export class UI {
     this.bankEl = document.getElementById('seedbank');
     this.progressEl = document.getElementById('progress-fill');
     this.waveEl = document.getElementById('wave-text');
+    this.levelEl = document.getElementById('level-chip');
     this.bannerEl = document.getElementById('banner');
     this.hintEl = document.getElementById('hint');
     this.overlay = document.getElementById('overlay');
@@ -22,10 +23,12 @@ export class UI {
     this.handlers = {};
   }
 
-  buildSeedBank() {
+  buildSeedBank(plants = PLANT_ORDER) {
     this.bankEl.innerHTML = '';
-    for (const key of PLANT_ORDER) {
+    this.cards = new Map();
+    for (const key of plants) {
       const def = PLANTS[key];
+      if (!def) continue;
       const btn = document.createElement('button');
       btn.className = 'card';
       btn.dataset.plant = key;
@@ -74,6 +77,11 @@ export class UI {
     if (state.waveLabel && state.waveLabel !== this._lastWaveLabel) {
       this._lastWaveLabel = state.waveLabel;
       this.waveEl.textContent = state.waveLabel;
+    }
+
+    if (state.levelLabel && state.levelLabel !== this._lastLevelLabel) {
+      this._lastLevelLabel = state.levelLabel;
+      this.levelEl.textContent = state.levelLabel;
     }
 
     // 选中的卡
@@ -149,8 +157,31 @@ export class UI {
     });
   }
 
-  setLoadStatus(text) {
-    const el = document.getElementById('load-status');
+  showLevelSelect(levels, progress, onPick) {
+    this.overlay.classList.remove('hidden');
+    const cards = levels.map((lv, i) => {
+      const done = !!progress[i];
+      const locked = i > 0 && !progress[i - 1];
+      return `
+        <button class="level-card ${locked ? 'locked' : ''}" data-i="${i}" ${locked ? 'disabled' : ''}>
+          <span class="lv-code">${lv.code}</span>
+          <span class="lv-name">${lv.name}</span>
+          <span class="lv-tip">${lv.tip}</span>
+          <span class="lv-state">${done ? '✅ 已通关' : (locked ? '🔒 未解锁' : '▶ 可挑战')}</span>
+        </button>`;
+    }).join('');
+    this.panel.innerHTML = `
+      <h1>植物大战僵尸 <span class="accent">3D</span></h1>
+      <p class="sub">选择关卡</p>
+      <div class="level-grid">${cards}</div>
+      <p class="fine">通关后自动解锁下一关 · 数字键 1-7 选植物 · S 铲子 · Tab 切换水下视角（泳池关）</p>
+    `;
+    this.panel.querySelectorAll('.level-card').forEach((btn) => {
+      btn.addEventListener('click', () => onPick(Number(btn.dataset.i)));
+    });
+  }
+
+  setLoadStatus(text) {    const el = document.getElementById('load-status');
     if (el) el.textContent = text;
   }
 

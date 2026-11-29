@@ -165,6 +165,110 @@ export function buildPlaceholderPlant(type) {
     case 'repeater':
       return peaShooterLike({ head: 0x4d9a26, stemC: 0x356b16, snouts: 2 });
 
+    case 'springnut': {
+      const g = grp();
+      const body = part(new THREE.SphereGeometry(0.42, 18, 14), mat(0xb97b3a), [0, 0.45, 0]);
+      body.scale.set(1, 0.95, 1);
+      g.add(body);
+      // 发条弹簧
+      for (let i = 0; i < 3; i++) {
+        const ring = part(new THREE.TorusGeometry(0.44, 0.035, 8, 20), mat(0xc9a227), [0, 0.2 + i * 0.22, 0], [Math.PI / 2, 0, 0]);
+        g.add(ring);
+      }
+      // 飞行员帽
+      const hat = part(new THREE.SphereGeometry(0.3, 14, 10), mat(0x5a3b22), [0, 0.78, 0]);
+      hat.scale.set(1, 0.55, 1);
+      g.add(hat);
+      eyes(g, { y: 0.5, z: 0.36, spread: 0.12, r: 0.07 });
+      g.userData.limbs.head = body;
+      return g;
+    }
+
+    case 'kernelpult': {
+      const g = grp();
+      stem(g, 0x4a8a22, 0.5);
+      leaves(g, 0x4a8a22, 0.12);
+      const cob = part(new THREE.CylinderGeometry(0.22, 0.26, 0.62, 14), mat(0xf0c440), [0, 0.95, 0]);
+      g.add(cob);
+      const husk = part(new THREE.ConeGeometry(0.32, 0.4, 12), mat(0x5fae3a), [0, 0.7, 0]);
+      husk.rotation.x = Math.PI;
+      g.add(husk);
+      // 潜望镜
+      const tube = part(new THREE.CylinderGeometry(0.05, 0.05, 0.42, 8), mat(0xc9a227), [0.06, 1.42, 0]);
+      g.add(tube);
+      const lens = part(new THREE.SphereGeometry(0.09, 12, 10), mat(0x66e0ff, { emissive: 0x1180a0, emissiveIntensity: 0.8 }), [0.06, 1.63, 0]);
+      g.add(lens);
+      // 投石勺
+      const arm = part(new THREE.CylinderGeometry(0.04, 0.04, 0.5, 6), mat(0x8a5a2b), [0.34, 1.15, 0], [0, 0, -0.9]);
+      g.add(arm);
+      const spoon = part(new THREE.SphereGeometry(0.13, 12, 8), mat(0x8a5a2b), [0.6, 1.3, 0]);
+      spoon.scale.set(1, 0.45, 1);
+      g.add(spoon);
+      eyes(g, { y: 1.0, z: 0.24, spread: 0.1, r: 0.06 });
+      g.userData.limbs.head = cob;
+      return g;
+    }
+
+    case 'anglerkelp': {
+      const g = grp();
+      for (let i = 0; i < 4; i++) {
+        const t = part(new THREE.CylinderGeometry(0.05, 0.03, 0.9 + i * 0.12, 6), mat(0x1f7a8c), [(i - 1.5) * 0.12, 0.45, 0], [0, 0, (i - 1.5) * 0.18]);
+        g.add(t);
+      }
+      const bulb = part(new THREE.SphereGeometry(0.16, 14, 12), mat(0x66e0ff, { emissive: 0x2a9fd6, emissiveIntensity: 1.6 }), [0, 1.35, 0]);
+      g.add(bulb);
+      const stalk = part(new THREE.CylinderGeometry(0.03, 0.03, 0.5, 6), mat(0x1f7a8c), [0, 1.05, 0]);
+      g.add(stalk);
+      eyes(g, { y: 0.75, z: 0.16, spread: 0.08, r: 0.07 });
+      g.userData.limbs.head = bulb;
+      return g;
+    }
+
+    case 'mangrove': {
+      const g = grp();
+      for (const s of [-1, 1]) {
+        const leg = part(new THREE.CylinderGeometry(0.05, 0.05, 0.7, 6), mat(0x6b4a25), [s * 0.18, 0.35, 0], [0, 0, s * 0.35]);
+        g.add(leg);
+      }
+      const trunk = part(new THREE.CylinderGeometry(0.16, 0.22, 0.8, 10), mat(0x7d5a33), [0, 1.0, 0]);
+      g.add(trunk);
+      const crown = part(new THREE.SphereGeometry(0.42, 14, 12), mat(0x2f6b3a), [0, 1.55, 0]);
+      crown.scale.set(1, 0.8, 1);
+      g.add(crown);
+      // 吹管
+      const pipe = part(new THREE.CylinderGeometry(0.05, 0.05, 0.6, 8), mat(0x9c7a4a), [0.35, 1.4, 0.1], [0, 0, -1.1]);
+      g.add(pipe);
+      eyes(g, { y: 1.62, z: 0.3, spread: 0.13, r: 0.06 });
+      g.userData.limbs.head = crown;
+      return g;
+    }
+
+    case 'gyrosun': {
+      const g = grp();
+      const base = part(new THREE.CylinderGeometry(0.34, 0.4, 0.16, 16), mat(0xc9a227, { metalness: 0.7, roughness: 0.4 }), [0, 0.08, 0]);
+      g.add(base);
+      const stem2 = part(new THREE.CylinderGeometry(0.07, 0.09, 0.55, 8), mat(0x4a8a22), [0, 0.45, 0]);
+      g.add(stem2);
+      const petal = mat(0xf7c948, { roughness: 0.7 });
+      const center = part(new THREE.SphereGeometry(0.26, 18, 14), mat(0x7a4a1c), [0, 0.9, 0.05]);
+      center.scale.set(1, 1, 0.55);
+      g.add(center);
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2;
+        const p = part(new THREE.SphereGeometry(0.12, 10, 8), petal, [Math.cos(a) * 0.36, 0.9 + Math.sin(a) * 0.36, 0.02]);
+        p.scale.set(1.15, 0.62, 0.4);
+        p.rotation.z = a;
+        g.add(p);
+      }
+      const dish = part(new THREE.SphereGeometry(0.12, 12, 8), mat(0xdfe6ee, { metalness: 0.8 }), [0.34, 1.05, 0]);
+      dish.scale.set(1, 0.5, 1);
+      dish.rotation.z = -0.6;
+      g.add(dish);
+      eyes(g, { y: 0.92, z: 0.24, spread: 0.1, r: 0.065 });
+      g.userData.limbs.head = center;
+      return g;
+    }
+
     case 'peashooter':
     default:
       return peaShooterLike();

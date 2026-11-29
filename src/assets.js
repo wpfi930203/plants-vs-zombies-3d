@@ -20,22 +20,40 @@ export const MODEL_FILES = {
   // 这两个没单独生成时，复用普通僵尸，锥桶/铁桶由 game.js 用几何体补上
   conehead:   { file: 'assets/models/conehead.glb',   height: 2.00, face: 30, tilt: 0, alias: 'zombie' },
   buckethead: { file: 'assets/models/buckethead.glb', height: 1.95, face: 30, tilt: 0, alias: 'zombie' },
+  // 第 2~6 关新增角色（没生成 GLB 时自动走程序化占位）
+  springnut:  { file: 'assets/models/springnut.glb',  height: 1.10, face: 30, tilt: 0 },
+  kernelpult: { file: 'assets/models/kernelpult.glb', height: 1.35, face: 75, tilt: 0 },
+  anglerkelp: { file: 'assets/models/anglerkelp.glb', height: 1.30, face: 75, tilt: 0 },
+  mangrove:   { file: 'assets/models/mangrove.glb',   height: 1.60, face: 75, tilt: 0 },
+  gyrosun:    { file: 'assets/models/gyrosun.glb',    height: 1.45, face: 30, tilt: 0 },
+  skate:      { file: 'assets/models/skate.glb',      height: 1.90, face: 30, tilt: 0 },
+  ladder:     { file: 'assets/models/ladder.glb',     height: 1.95, face: 30, tilt: 0 },
+  minisub:    { file: 'assets/models/minisub.glb',    height: 1.70, face: 30, tilt: 0 },
+  dolphin:    { file: 'assets/models/dolphin.glb',    height: 1.85, face: 30, tilt: 0 },
+  grappler:   { file: 'assets/models/grappler.glb',   height: 1.85, face: 30, tilt: 0 },
 };
 
-const ZOMBIE_MODEL = { basic: 'zombie', cone: 'conehead', bucket: 'buckethead' };
+const ZOMBIE_MODEL = {
+  basic: 'zombie', cone: 'conehead', bucket: 'buckethead',
+  skate: 'skate', ladder: 'ladder', minisub: 'minisub', dolphin: 'dolphin', grappler: 'grappler',
+};
 
 export class Assets {
   constructor() {
     this.loader = new GLTFLoader();
     this.models = new Map(); // key -> { group, animations, cfg }
     this.status = new Map(); // key -> 'ok' | 'missing'
+    this.tried = new Set();  // 试过的 key，避免 404 反复重试
   }
 
-  async load(onProgress = () => {}) {
-    const keys = Object.keys(MODEL_FILES);
+  /** 按需加载：只拉这一关需要的模型（缺的下次不再重试） */
+  async ensure(keys, onProgress = () => {}) {
+    const list = [...new Set(keys)].filter((k) => MODEL_FILES[k] && !this.tried.has(k));
+    if (!list.length) return this;
     let done = 0;
-    await Promise.all(keys.map(async (key) => {
+    await Promise.all(list.map(async (key) => {
       const cfg = MODEL_FILES[key];
+      this.tried.add(key);
       try {
         const gltf = await this.loader.loadAsync(cfg.file);
         const holder = normalizeModel(
@@ -52,10 +70,15 @@ export class Assets {
         this.status.set(key, 'missing');
       } finally {
         done += 1;
-        onProgress(done, keys.length);
+        onProgress(done, list.length);
       }
     }));
     return this;
+  }
+
+  /** 兼容旧调用：加载全部（现在已改为按关卡加载） */
+  async load(onProgress = () => {}) {
+    return this.ensure(Object.keys(MODEL_FILES), onProgress);
   }
 
   has(key) { return this.models.has(key); }

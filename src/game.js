@@ -1,10 +1,12 @@
-// 游戏核心：种植、僵尸、波次、阳光、割草机、胜负
+// 游戏核心：关卡、种植、僵尸、波次、阳光、割草机、胜负
 import * as THREE from 'three';
 import {
   PLANTS, ZOMBIES, PLANT_ORDER, COLS, LANES, CELL, colX, laneZ,
   MOWER_X, DEATH_X, SPAWN_X, PEA_SPEED, SUN_VALUE, SKY_SUN_EVERY,
-  START_SUN, buildWaves,
+  START_SUN,
 } from './config.js';
+import { LEVELS, getLevel, buildLevelWaves } from './levels.js';
+import { createTerrain } from './terrain.js';
 
 import { buildZombieHat } from './models.js';
 
@@ -15,11 +17,16 @@ const ZOMBIE_FACE_Y = -Math.PI / 2;   // 僵尸朝 -X 走
 const PLANT_FACE_Y = 0.14;            // 植物稍微转向镜头
 
 export class Game {
-  constructor({ world, ui, assets, audio }) {
+  constructor({ world, ui, assets, audio, level = 0 }) {
     this.world = world;
     this.ui = ui;
     this.assets = assets;
     this.audio = audio;
+
+    this.levelIndex = level;
+    this.level = getLevel(level);
+    this.laneCount = this.level.lanes || LANES;
+    this.terrain = null;
 
     this.root = new THREE.Group();
     world.scene.add(this.root);
@@ -37,8 +44,14 @@ export class Game {
       sun: new THREE.SphereGeometry(0.27, 18, 14),
       sunGlow: new THREE.SphereGeometry(0.42, 16, 12),
       dot: new THREE.SphereGeometry(0.07, 8, 6),
+      butter: new THREE.BoxGeometry(0.18, 0.16, 0.18),
+      nut: new THREE.SphereGeometry(0.42, 16, 12),
+      bolt: new THREE.CylinderGeometry(0.05, 0.05, 1.6, 8),
     };
     this.mat = {
+      butter: new THREE.MeshStandardMaterial({ color: 0xffd24a, roughness: 0.6, emissive: 0x6b4a00, emissiveIntensity: 0.2 }),
+      nut: new THREE.MeshStandardMaterial({ color: 0xb9813f, roughness: 0.75, metalness: 0.25 }),
+      bolt: new THREE.MeshBasicMaterial({ color: 0x8be9ff, transparent: true, opacity: 0.85, toneMapped: false }),
       pea: new THREE.MeshStandardMaterial({ color: 0x7ed321, emissive: 0x2f6b0c, emissiveIntensity: 0.35, roughness: 0.5 }),
       icePea: new THREE.MeshStandardMaterial({ color: 0xa9e8ff, emissive: 0x2b7fa8, emissiveIntensity: 0.55, roughness: 0.35 }),
       sun: new THREE.MeshStandardMaterial({
@@ -56,8 +69,17 @@ export class Game {
 
   /* ================= 重置 / 开始 ================= */
 
-  reset() {
+  reset(nextLevelIndex = null) {
+    if (nextLevelIndex !== null) {
+      this.levelIndex = nextLevelIndex;
+      this.level = getLevel(nextLevelIndex);
+      this.laneCount = this.level.lanes || LANES;
+    }
     while (this.root.children.length) this.root.remove(this.root.children[0]);
+    if (this.terrain) {
+      this.world.scene.remove(this.terrain.group);
+      this.terrain = null;
+    }
     this.sunMeshes = [];
 
     this.plants = [];
@@ -66,9 +88,13 @@ export class Game {
     this.suns = [];
     this.effects = [];
     this.mowers = [];
-    this.grid = Array.from({ length: LANES }, () => new Array(COLS).fill(null));
+    this.bolts = [];
+    this.rolls = [];
+    this.pads = new Set();
+    this.grid = Array.from({ length: this.laneCount }, () => new Array(COLS).fill(null));
 
-    this.sun = START_SUN;
+    this.levelPlants = this.level.plants.slice();
+    this.sun = this.level.startSun ?? START_SUN;
     this.cooldowns = {};
     for (const k of PLANT_ORDER) this.cooldowns[k] = 0;
 
@@ -78,7 +104,7 @@ export class Game {
     this.skySunTimer = 3;
     this.skySunIndex = 0;
 
-    this.waves = buildWaves();
+    this.waves = buildLevelWaves(this.level);
     this.waveIndex = -1;
     this.waveState = 'idle';
     this.waveTimer = 11;       // 第一波前给玩家布置时间
@@ -90,14 +116,28 @@ export class Game {
     this.killed = 0;
     this.planted = 0;
 
-    for (let l = 0; l < LANES; l++) this.createMower(l);
+    this.terrain = createTerrain(this.world.scene, this.level);
+    this.poolView = 'surface';
+    this.terrain.onTideChange = (flood) => {
+      this.ui.banner(flood ? '涨潮！低洼处的植物被淹没' : '退潮，河床露出来了', 2000);
+      this.audio.play(flood ? 'wave' : 'sun');
+    };
 
+    for (let l = 0; l < this.laneCount; l++) this.createMower(l);
+
+    this.ui.buildSeedBank(this.levelPlants);
     this.state = 'playing';
     this.ui.sync({
       sun: this.sun, cooldowns: this.cooldowns, selected: null, shovel: false, progress: 0,
+      waveLabel: `第 1 / ${this.waves.length} 波`,
     });
-    this.ui.banner('准备… 安放… 种植！', 2200);
+    this.ui.banner(this.level.name, 1600);
+    this.ui.hint(this.level.tip, 4200);
     this.audio.play('wave');
+  }
+
+  laneY(lane) {
+    return this.terrain ? this.terrain.laneY(lane) : 0;
   }
 
   /* ================= 输入 ================= */
@@ -137,7 +177,7 @@ export class Game {
       return;
     }
     const p = this.world.pointerToWorld(ev);
-    const cell = this.world.worldToCell(p);
+    const cell = this.world.worldToCell(p, this.laneCount);
     const { highlight, highlightRing } = this.world;
     if (!cell) {
       highlight.visible = false;
@@ -148,8 +188,9 @@ export class Game {
     highlightRing.visible = true;
     const x = colX(cell.col);
     const z = laneZ(cell.lane);
-    highlight.position.set(x, 0.055, z);
-    highlightRing.position.set(x, 0.062, z);
+    const hy = this.laneY(cell.lane) + 0.055;
+    highlight.position.set(x, hy, z);
+    highlightRing.position.set(x, hy + 0.007, z);
 
     const occupied = !!this.grid[cell.lane][cell.col];
     let color = 0xffffff;
@@ -186,7 +227,7 @@ export class Game {
 
     // 2) 格子
     const p = this.world.pointerToWorld(ev);
-    const cell = this.world.worldToCell(p);
+    const cell = this.world.worldToCell(p, this.laneCount);
     if (!cell) return;
 
     if (this.shovelActive) {
@@ -205,29 +246,70 @@ export class Game {
 
   tryPlant(type, { col, lane }) {
     const def = PLANTS[type];
-    if (this.grid[lane][col]) { this.ui.hint('这个格子已经有植物了'); return; }
-    if (this.sun < def.cost) { this.ui.hint(`阳光不够，需要 ${def.cost}`); return; }
-    if (this.cooldowns[type] > 0) { this.ui.hint(`${def.name} 还在冷却`); return; }
+    const fail = (why) => { (this.plantFails = this.plantFails || []).push(`${type}@${col},${lane}:${why}`); };
+    if (!this.levelPlants.includes(type)) { this.ui.hint('这一关没有这种植物'); fail('noPlant'); return; }
+    if (this.grid[lane][col]) { this.ui.hint('这个格子已经有植物了'); fail('occupied'); return; }
+    if (this.sun < def.cost) { this.ui.hint(`阳光不够，需要 ${def.cost}`); fail('sun'); return; }
+    if (this.cooldowns[type] > 0) { this.ui.hint(`${def.name} 还在冷却`); fail('cooldown'); return; }
+
+    // 矮墙占位
+    if (this.terrain && this.terrain.wallAt(col, lane)) {
+      this.ui.hint('这里被矮墙占着，种不了');
+      return;
+    }
+
+    // 水面规则
+    const isWater = this.terrain && this.terrain.isWater(col, lane);
+    const padKey = `${col},${lane}`;
+    if (isWater && type !== 'lilypad' && type !== 'anglerkelp' && !def.amph) {
+      if (!this.pads.has(padKey)) {
+        this.ui.hint('水面上要先铺睡莲');
+        fail('noPad'); return;
+      }
+    }
+    if (type === 'lilypad' && !isWater) {
+      this.ui.hint('睡莲只能种在水里');
+      return;
+    }
 
     this.sun -= def.cost;
     this.cooldowns[type] = def.cooldown;
 
+    if (type === 'lilypad') {
+      this.pads.add(padKey);
+      const pad = new THREE.Mesh(
+        new THREE.CylinderGeometry(CELL * 0.42, CELL * 0.42, 0.08, 18),
+        new THREE.MeshStandardMaterial({ color: 0x4fae5a, roughness: 0.8 }),
+      );
+      pad.position.set(colX(col), this.laneY(lane) + 0.06, laneZ(lane));
+      pad.receiveShadow = true;
+      this.root.add(pad);
+      this.audio.play('plant');
+      this.puff(colX(col), this.laneY(lane) + 0.2, laneZ(lane), 0x9fe4ff, 3);
+      return;
+    }
+
     const { group, mixer } = this.assets.instance('plant', type);
-    group.position.set(colX(col), 0, laneZ(lane));
+    const y0 = this.laneY(lane) + (isWater && def.layer === 'bottom' ? -2.3 : 0) + (isWater && type !== 'anglerkelp' && type !== 'lilypad' ? 0.12 : 0);
+    group.position.set(colX(col), y0, laneZ(lane));
     group.rotation.y = PLANT_FACE_Y;
     this.root.add(group);
 
     const plant = {
       type, def, col, lane, x: colX(col), z: laneZ(lane),
+      layer: def.layer || 'surface',
       hp: def.hp, maxHp: def.hp,
       group, mixer, timer: 0,
       phase: rand(0, Math.PI * 2),
       armed: false, armT: 0,
       pendingFX: 0,
-      baseY: 0,
+      baseY: y0,
       hurt: 0,
     };
-    if (type === 'sunflower') plant.timer = def.sunEvery * 0.55;
+    if (def.sunEvery) plant.timer = def.sunEvery * 0.55;
+    if (def.zapEvery) plant.timer = def.zapEvery * 0.5;
+    if (def.rollDelay) plant.timer = def.rollDelay;
+    if (def.shootEvery) plant.timer = def.shootEvery * 0.6;
     if (type === 'cherrybomb') plant.timer = def.fuse;
     if (type === 'potatomine') plant.armT = 0;
 
@@ -340,8 +422,9 @@ export class Game {
   /* ================= 僵尸 ================= */
 
   pickLane() {
-    let l = Math.floor(Math.random() * LANES);
-    if (l === this.lastLane && Math.random() < 0.5) l = (l + 1 + Math.floor(Math.random() * 4)) % LANES;
+    const n = this.laneCount;
+    let l = Math.floor(Math.random() * n);
+    if (l === this.lastLane && Math.random() < 0.5) l = (l + 1 + Math.floor(Math.random() * Math.max(1, n - 1))) % n;
     this.lastLane = l;
     return l;
   }
@@ -361,24 +444,55 @@ export class Game {
         hat = h;
       }
     }
+    // 新僵尸没有专属模型，用染色区分
+    const TINT = { skate: 0xff7a5c, ladder: 0xffd166, minisub: 0x2f6b7a, dolphin: 0x4aa3ff, grappler: 0xc0c0d0 };
+    if (TINT[type]) {
+      group.traverse((o) => {
+        if ((o.isMesh || o.isSkinnedMesh) && o.material && !o.userData.__tinted) {
+          const paint = (m) => {
+            const c = m.clone();
+            if (c.color) c.color.lerp(new THREE.Color(TINT[type]), 0.45);
+            return c;
+          };
+          o.material = Array.isArray(o.material) ? o.material.map(paint) : paint(o.material);
+          o.userData.__tinted = true;
+        }
+      });
+    }
+
+    // 水下单位必须走在有水的行，否则陆地植物根本打不到它
+    if (def.layer === 'bottom' && this.terrain) {
+      if (!this.terrain.isWater(6, lane)) {
+        const poolLanes = [];
+        for (let l = 0; l < this.laneCount; l += 1) {
+          if (this.terrain.isWater(6, l)) poolLanes.push(l);
+        }
+        if (poolLanes.length) lane = poolLanes[Math.floor(Math.random() * poolLanes.length)];
+      }
+    }
 
     const x = SPAWN_X + rand(0, 0.5);
-    group.position.set(x, 0, laneZ(lane));
+    const by = this.laneY(lane);
+    group.position.set(x, by, laneZ(lane));
     group.rotation.y = ZOMBIE_FACE_Y;
     this.root.add(group);
 
     this.zombies.push({
       type, def, lane, x, z: laneZ(lane),
+      layer: def.layer || 'surface',
       hp: def.hp, maxHp: def.hp,
       group, mixer,
       hat,
       speed: def.speed * rand(0.92, 1.08),
-      slowT: 0,
+      slowT: 0, stunT: 0,
       eating: null,
       hurt: 0,
       walk: rand(0, Math.PI * 2),
       dead: false, deadT: 0,
-      baseY: 0,
+      baseY: by,
+      climbing: null,
+      climbedTier: 0,
+      laddered: false,
     });
     return this.zombies[this.zombies.length - 1];
   }
@@ -402,12 +516,34 @@ export class Game {
   /* ================= 射击 / 爆炸 ================= */
 
   shoot(plant, ice = false) {
+    const baseY = this.laneY(plant.lane);
+    const layer = plant.layer || 'surface';
+
+    // 抛物线投掷（玉米投手）：越过矮墙，落点范围定身
+    if (plant.def.lob) {
+      const m = new THREE.Mesh(this.geo.butter, this.mat.butter);
+      m.position.set(plant.x + 0.3, baseY + 1.15, plant.z);
+      m.castShadow = true;
+      this.root.add(m);
+      this.peas.push({
+        mesh: m, lob: true, x: plant.x + 0.3, y: baseY + 1.15, z: plant.z,
+        lane: plant.lane, layer, dmg: plant.def.damage, stun: plant.def.stun || 0,
+        vx: 6.2, vy: 3.4, life: 4, startY: baseY,
+      });
+      plant.recoil = 0.12;
+      this.audio.play('shoot');
+      return;
+    }
+
     const m = new THREE.Mesh(ice ? this.geo.icePea : this.geo.pea, ice ? this.mat.icePea : this.mat.pea);
-    const y = 0.95;
+    const y = baseY + 0.95;
     m.position.set(plant.x + 0.42, y, plant.z);
     m.castShadow = true;
     this.root.add(m);
-    this.peas.push({ mesh: m, x: plant.x + 0.42, z: plant.z, lane: plant.lane, y, dmg: plant.def.damage, ice, life: 3 });
+    this.peas.push({
+      mesh: m, x: plant.x + 0.42, z: plant.z, lane: plant.lane, y,
+      layer, dmg: plant.def.damage, ice, life: 3,
+    });
     plant.recoil = 0.12;
     this.audio.play('shoot');
   }
@@ -444,6 +580,100 @@ export class Game {
   shake(amount) {
     this.shakeT = 0.25;
     this.shakeAmt = amount;
+  }
+
+  /* ================= 斜坡保龄球 ================= */
+
+  launchRoller(plant) {
+    // 滚石：立即结算一条线上的撞击 + 滚过去的视觉特效（避免长驻物理对象）
+    const g = new THREE.Mesh(this.geo.nut, this.mat.nut);
+    g.castShadow = true;
+    g.position.set(plant.x, (plant.baseY || 0) + 0.45, plant.z);
+    this.root.add(g);
+    this.effects.push({
+      kind: 'puff', mesh: g, life: 0.9, max: 0.9, vx: 9, vy: 0, vz: 0, grow: 0.2,
+    });
+
+    let hits = 0;
+    for (const z of this.zombies) {
+      if (z.dead || z.lane !== plant.lane || z.x < plant.x - 0.5) continue;
+      const dmg = hits === 0 ? plant.def.rollDamage : plant.def.bounceDamage;
+      this.damageZombie(z, dmg);
+      hits += 1;
+      if (hits >= 4) break;
+    }
+    if (hits) this.shake(0.3);
+    this.audio.play('mower');
+    this.ui.hint(hits ? `滚石砸中 ${hits} 只僵尸！` : '滚石滚过去了，可惜没撞到', 1400);
+  }
+
+  updateRolls(dt) {
+    for (let i = this.rolls.length - 1; i >= 0; i--) {
+      const r = this.rolls[i];
+      r.speed = Math.min(12, r.speed + dt * 7);
+      r.x += r.speed * dt;
+      r.mesh.position.set(r.x, r.y, laneZ(r.lane));
+      r.mesh.rotation.z -= r.speed * dt * 1.6;
+
+      for (const z of this.zombies) {
+        if (z.dead || z.lane !== r.lane || r.hitSet.has(z)) continue;
+        if (Math.abs(z.x - r.x) < 0.75) {
+          r.hitSet.add(z);
+          const bonus = Math.round(r.speed * 45);
+          this.damageZombie(z, r.dmg + bonus);
+          this.shake(0.3);
+          this.puff(r.x, r.y, laneZ(r.lane), 0xffc46b, 6);
+          if (r.bounces > 0) {
+            r.bounces -= 1;
+            r.dmg = r.bounceDmg;
+            const next = r.lane + (Math.random() < 0.5 ? -1 : 1);
+            if (next >= 0 && next < this.laneCount) r.lane = next;
+          }
+          break;
+        }
+      }
+
+      if (r.x > 11.5) {
+        this.root.remove(r.mesh);
+        this.rolls.splice(i, 1);
+      }
+    }
+  }
+
+  /* ================= 水下电击 ================= */
+
+  kelpZap(plant) {
+    const baseY = (plant.baseY || 0);
+    const bolt = new THREE.Mesh(this.geo.bolt, this.mat.bolt);
+    bolt.position.set(plant.x, baseY + 1.6, plant.z);
+    this.root.add(bolt);
+    this.effects.push({ kind: 'puff', mesh: bolt, life: 0.3, max: 0.3, vx: 0, vy: 0, vz: 0 });
+
+    for (const z of this.zombies) {
+      if (z.dead || z.lane !== plant.lane) continue;
+      const dx = Math.abs(z.x - plant.x);
+      if (dx > 1.2) continue;
+      // 池底亡灵吃全额，水面的被声呐电一下吃一半
+      const dmg = (z.layer || 'surface') === 'bottom' ? plant.def.damage : plant.def.damage * 0.5;
+      this.damageZombie(z, dmg);
+    }
+    this.audio.play('hit');
+  }
+
+  /* ================= 雷达 ================= */
+
+  radarPulse(plant) {
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(0.4, 0.5, 24),
+      new THREE.MeshBasicMaterial({ color: 0xffe14d, transparent: true, opacity: 0.8, side: THREE.DoubleSide }),
+    );
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.set(plant.x, (plant.baseY || 0) + 0.1, plant.z);
+    this.root.add(ring);
+    this.effects.push({ kind: 'boom', mesh: ring, life: 0.6, max: 0.6, radius: 3 });
+
+    const far = this.zombies.filter((z) => !z.dead && z.x > plant.x + 2);
+    if (far.length) this.ui.hint(`雷达：前方 ${far.length} 只僵尸`, 1200);
   }
 
   /* ================= 割草机 ================= */
@@ -583,10 +813,12 @@ export class Game {
     this.updateSuns(dt);
     this.updatePlants(dt);
     this.updatePeas(dt);
+    this.updateRolls(dt);
     this.updateZombies(dt);
     this.updateMowers(dt);
     this.updateEffects(dt);
     this.updateWaves(dt);
+    if (this.terrain) this.terrain.update(dt, this.time);
 
     // 胜利判定
     const lastWaveDone = (this.waveState === 'finished' || this.waveIndex >= this.waves.length - 1)
@@ -611,6 +843,7 @@ export class Game {
       shovel: this.shovelActive,
       progress,
       waveLabel: `第 ${Math.min(this.waveIndex + 1, this.waves.length)} / ${this.waves.length} 波`,
+      levelLabel: this.level.code,
     });
 
     // 相机轻微震动
@@ -634,45 +867,81 @@ export class Game {
       if (p.recoil > 0) p.recoil -= dt;
 
       const bob = Math.sin(p.phase * 2.2) * 0.02;
-      p.group.position.y = bob + (p.recoil > 0 ? -0.03 : 0);
+      p.group.position.y = (p.baseY || 0) + bob + (p.recoil > 0 ? -0.03 : 0);
       const hurtShake = p.hurt > 0 ? Math.sin(this.time * 46) * 0.07 : 0;
       p.group.rotation.z = Math.sin(p.phase * 1.7) * 0.02 + hurtShake;
 
       if (p.mixer) p.mixer.update(dt);
 
+      // 潮汐：普通植物被淹会停止攻击并掉血
+      if (this.terrain && this.terrain.flooded && !p.def.amph && this.terrain.isWater(p.col, p.lane)) {
+        p.hp -= 5 * dt;
+        p.group.position.y = (p.baseY || 0) + bob - 0.25;
+        if (Math.random() < dt * 2) this.puff(p.x, 0.3, p.z, 0x49b6d6, 1);
+        continue;
+      }
+
+      // 有 shootEvery 的植物：通用射手
+      if (p.def.shootEvery) {
+        p.timer -= dt;
+        const target = this.zombies.find((z) => !z.dead
+          && z.lane === p.lane
+          && (z.layer || 'surface') === (p.layer || 'surface')
+          && z.x > p.x - 0.15 && z.x < 10.5);
+        if (target && p.timer <= 0) {
+          p.timer = p.def.shootEvery;
+          this.shoot(p, p.type === 'snowpea');
+          if (p.type === 'repeater') {
+            p.pendingFX = 1;
+            p.pendingT = 0.16;
+          }
+        }
+        if (p.pendingFX > 0) {
+          p.pendingT -= dt;
+          if (p.pendingT <= 0) {
+            p.pendingFX = 0;
+            this.shoot(p, false);
+          }
+        }
+      }
+
       switch (p.type) {
-        case 'sunflower': {
+        case 'sunflower':
+        case 'gyrosun': {
           p.timer -= dt;
           if (p.timer <= 0) {
             p.timer = p.def.sunEvery;
             this.spawnPlantSun(p);
+            if (p.def.radar) this.radarPulse(p);
             p.group.scale.setScalar(1.12);
             setTimeout(() => { if (p.group) p.group.scale.setScalar(1); }, 140);
           }
           break;
         }
-        case 'peashooter':
-        case 'snowpea':
-        case 'repeater': {
+        case 'springnut': {
           p.timer -= dt;
-          const target = this.zombies.find((z) => !z.dead && z.lane === p.lane && z.x > p.x - 0.15 && z.x < 10.5);
-          if (target && p.timer <= 0) {
-            p.timer = p.def.shootEvery;
-            this.shoot(p, p.type === 'snowpea');
-            if (p.type === 'repeater') {
-              p.pendingFX = 1;
-              p.pendingT = 0.16;
-            }
-          }
-          if (p.pendingFX > 0) {
-            p.pendingT -= dt;
-            if (p.pendingT <= 0) {
-              p.pendingFX = 0;
-              this.shoot(p, false);
-            }
+          if (p.timer <= 0 && !p.rolled) {
+            p.rolled = true;
+            this.launchRoller(p);
+            this.removePlant(p);
           }
           break;
         }
+        case 'anglerkelp': {
+          p.timer -= dt;
+          if (p.timer <= 0) {
+            p.timer = p.def.zapEvery;
+            this.kelpZap(p);
+          }
+          break;
+        }
+        case 'peashooter':
+        case 'snowpea':
+        case 'repeater':
+        case 'kernelpult':
+        case 'mangrove':
+        case 'lilypad':
+          break;
         case 'cherrybomb': {
           p.timer -= dt;
           const k = 1 + Math.sin(this.time * 22) * 0.06;
@@ -718,18 +987,77 @@ export class Game {
   updatePeas(dt) {
     for (let i = this.peas.length - 1; i >= 0; i--) {
       const pea = this.peas[i];
-      pea.x += PEA_SPEED * dt;
       pea.life -= dt;
+
+      /* ---- 抛物线投掷 ---- */
+      if (pea.lob) {
+        pea.x += pea.vx * dt;
+        pea.vy -= 9.8 * dt;
+        pea.y += pea.vy * dt;
+        pea.mesh.position.set(pea.x, pea.y, pea.z);
+        pea.mesh.rotation.x += dt * 6;
+
+        const groundY = (pea.startY || 0) + 0.15;
+        if (pea.y <= groundY && pea.vy < 0) {
+          // 落地：范围定身
+          for (const z of this.zombies) {
+            if (z.dead || z.lane !== pea.lane) continue;
+            if (Math.abs(z.x - pea.x) < 0.95) {
+              this.damageZombie(z, pea.dmg);
+              if (pea.stun) z.stunT = Math.max(z.stunT || 0, pea.stun);
+            }
+          }
+          this.puff(pea.x, groundY + 0.1, pea.z, 0xffd24a, 6);
+          this.root.remove(pea.mesh);
+          this.peas.splice(i, 1);
+          continue;
+        }
+        if (pea.x > 11.5 || pea.life <= 0) {
+          this.root.remove(pea.mesh);
+          this.peas.splice(i, 1);
+        }
+        continue;
+      }
+
+      /* ---- 直线弹道 ---- */
+      pea.x += PEA_SPEED * dt;
       pea.mesh.position.x = pea.x;
       pea.mesh.rotation.z -= dt * 12;
+
+      // 矮墙拦截
+      if (this.terrain && (pea.layer || 'surface') === 'surface') {
+        const c = Math.round((pea.x - colX(0)) / CELL);
+        const wall = c >= 0 && c < COLS ? this.terrain.wallAt(c, pea.lane) : null;
+        if (wall && !wall.laddered) {
+          this.terrain.decayWall(wall, pea.dmg);
+          this.puff(pea.x, (this.laneY(pea.lane) || 0) + 1.0, pea.z, 0xc98a6a, 4);
+          this.root.remove(pea.mesh);
+          this.peas.splice(i, 1);
+          continue;
+        }
+      }
 
       let hit = null;
       for (const z of this.zombies) {
         if (z.dead || z.lane !== pea.lane) continue;
+        if ((z.layer || 'surface') !== (pea.layer || 'surface')) continue;
         if (Math.abs(z.x - pea.x) < 0.42 && z.x > pea.x - 0.25) { hit = z; break; }
       }
       if (hit) {
-        this.damageZombie(hit, pea.dmg, pea.ice);
+        // 滑板僵尸有闪避
+        if (hit.def && hit.def.dodge && Math.random() < hit.def.dodge) {
+          this.puff(pea.x, 0.9, pea.z, 0xffffff, 2);
+          this.root.remove(pea.mesh);
+          this.peas.splice(i, 1);
+          continue;
+        }
+        // 梯子僵尸的盾牌挡掉大部分直线射击
+        let dmg = pea.dmg;
+        if (hit.def && hit.def.shield) {
+          dmg = Math.round(dmg * 0.25);
+          this.puff(pea.x, 0.9, pea.z, 0xdfe6ee, 3);
+        }
+        this.damageZombie(hit, dmg, pea.ice);
         this.puff(pea.x, 0.9, pea.z, pea.ice ? 0xa9e8ff : 0x9fe05a, 2);
         this.root.remove(pea.mesh);
         this.peas.splice(i, 1);
@@ -775,13 +1103,65 @@ export class Game {
         z.group.scale.setScalar(1);
       }
 
+      if (z.stunT > 0) z.stunT -= dt;
       if (z.slowT > 0) z.slowT -= dt;
-      const speed = z.speed * (z.slowT > 0 ? 0.5 : 1);
+      let speed = z.speed * (z.slowT > 0 ? 0.5 : 1);
+      if (z.type === 'dolphin' && this.terrain && this.terrain.flooded) speed *= (z.def.surge || 1.8);
+      if (z.stunT > 0) speed = 0;
 
-      // 找正在吃的植物
+      /* ---- 层间攀爬（钟楼） ---- */
+      if (z.climbT > 0) {
+        z.climbT -= dt;
+        const t = clamp(1 - z.climbT / 1.2, 0, 1);
+        z.group.position.set(z.x, z.baseY + (z.climbToY - z.baseY) * t, laneZ(z.lane));
+        if (z.climbT <= 0) {
+          z.baseY = z.climbToY;
+          z.lane = z.climbToLane;
+          z.z = laneZ(z.lane);
+          z.gridTier = (z.gridTier || 0) + 1;
+        }
+        z.walk += dt * 4;
+        continue;
+      }
+
+      /* ---- 矮墙阻挡 ---- */
+      if (this.terrain) {
+        const c = Math.round((z.x - colX(0)) / CELL);
+        const w = (c >= 0 && c < COLS) ? this.terrain.wallAt(c, z.lane) : null;
+        if (w && !w.laddered) {
+          if (z.def.ladder) {
+            w.laddered = true;
+            this.puff(colX(w.col), 1.7, laneZ(w.lane), 0xffd166, 8);
+            this.ui.hint('梯子僵尸架起了梯子，后面的僵尸能翻墙了！');
+          } else {
+            this.terrain.decayWall(w, z.def.dps * dt * 1.8);
+            z.walk += dt * 4;
+            z.group.position.x = z.x;
+            z.group.position.y = z.baseY + Math.abs(Math.sin(z.walk)) * 0.045;
+            continue;
+          }
+        }
+      }
+
+      /* ---- 层间攀爬上坡（钟楼） ---- */
+      if (this.level.climb) {
+        const c = Math.round((z.x - colX(0)) / CELL);
+        const step = this.level.climb.find((s) => s.lane === z.lane && s.col === c && !z.climbDone?.[s.lane]);
+        if (step) {
+          z.climbDone = z.climbDone || {};
+          z.climbDone[step.lane] = true;
+          z.climbT = 1.2;
+          z.climbToLane = step.lane + 1;
+          z.climbToY = this.laneY(z.climbToLane);
+          continue;
+        }
+      }
+
+      // 找正在吃的植物（同层才吃）
       let food = null;
       for (const p of this.plants) {
         if (p.lane !== z.lane) continue;
+        if ((p.layer || 'surface') !== (z.layer || 'surface')) continue;
         const dx = z.x - p.x;
         if (dx >= -0.15 && dx <= 0.62) { food = p; break; }
       }
@@ -803,7 +1183,7 @@ export class Game {
 
       z.group.position.x = z.x;
       const bob = Math.abs(Math.sin(z.walk)) * 0.045;
-      z.group.position.y = bob;
+      z.group.position.y = (z.baseY || 0) + bob;
       // 啃植物时前倾
       const lean = z.eating ? 0.24 : 0;
       z.group.rotation.x += (lean - z.group.rotation.x) * Math.min(1, dt * 9);
@@ -856,8 +1236,10 @@ export class Game {
         e.mesh.position.y += (e.vy || 0) * dt;
         e.mesh.position.z += (e.vz || 0) * dt;
         if (e.vy) e.vy -= 5 * dt;
-        e.mesh.material.opacity = Math.max(0, 0.9 * (1 - t));
-        e.mesh.scale.setScalar(1 + t * 0.8);
+        if (e.mesh.material && e.mesh.material.opacity !== undefined) {
+          e.mesh.material.opacity = Math.max(0, 0.9 * (1 - t));
+        }
+        e.mesh.scale.setScalar(1 + t * (e.grow ? 1.4 : 0.8));
       } else if (e.kind === 'pop') {
         e.mesh.position.y += (e.vy || 0) * dt;
         e.mesh.scale.setScalar(1 + t * 1.4);
@@ -865,7 +1247,10 @@ export class Game {
       }
       if (e.life <= 0) {
         if (e.mesh.parent) e.mesh.parent.remove(e.mesh);
-        if (e.mesh.geometry && e.mesh.geometry !== this.geo.dot) e.mesh.geometry.dispose();
+        // 注意：不要 dispose 共享几何体（this.geo.*），否则后续复用会渲染已释放的 buffer
+        if (e.mesh.material && e.mesh.material.userData && e.mesh.material.userData.__own) {
+          e.mesh.material.dispose();
+        }
         this.effects.splice(i, 1);
       }
     }
@@ -878,17 +1263,27 @@ export class Game {
     this.state = 'won';
     this.audio.play('win');
     this.ui.banner('你赢了！', 2600);
+    const hasNext = this.levelIndex < LEVELS.length - 1;
+    try {
+      const best = JSON.parse(localStorage.getItem('pvz3d.progress') || '{}');
+      best[this.levelIndex] = true;
+      localStorage.setItem('pvz3d.progress', JSON.stringify(best));
+    } catch (e) { /* ignore */ }
     setTimeout(() => {
       this.ui.showEnd({
-        title: '草坪守住了！',
+        title: `${this.level.name} · 通关！`,
         lines: [
           `消灭僵尸 <b>${this.killed}</b> 只`,
           `种下植物 <b>${this.planted}</b> 株`,
           `剩余阳光 <b>${Math.floor(this.sun)}</b>`,
+          hasNext ? `下一关：<b>${LEVELS[this.levelIndex + 1].name}</b>` : '全部关卡通关，厉害！',
         ],
-        button: '再来一局',
+        button: hasNext ? '进入下一关' : '再玩一次',
         tone: 'win',
-        onRestart: () => { this.reset(); },
+        onRestart: () => {
+          if (hasNext) this.reset(this.levelIndex + 1);
+          else this.reset(this.levelIndex);
+        },
       });
     }, 1400);
   }
