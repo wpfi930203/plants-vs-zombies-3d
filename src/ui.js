@@ -157,7 +157,7 @@ export class UI {
     });
   }
 
-  showLevelSelect(levels, progress, onPick) {
+  showLevelSelect(levels, progress, onPick, onUnlock) {
     this.overlay.classList.remove('hidden');
     const cards = levels.map((lv, i) => {
       const done = !!progress[i];
@@ -174,11 +174,14 @@ export class UI {
       <h1>植物大战僵尸 <span class="accent">3D</span></h1>
       <p class="sub">选择关卡</p>
       <div class="level-grid">${cards}</div>
+      ${onUnlock ? '<button class="ghost-btn" id="unlock-all" style="margin:6px 0 2px">🔓 测试模式：解锁全部关卡</button>' : ''}
       <p class="fine">通关后自动解锁下一关 · 数字键 1-7 选植物 · S 铲子 · Tab 切换水下视角（泳池关）</p>
     `;
     this.panel.querySelectorAll('.level-card').forEach((btn) => {
       btn.addEventListener('click', () => onPick(Number(btn.dataset.i)));
     });
+    const ub = this.panel.querySelector('#unlock-all');
+    if (ub && onUnlock) ub.addEventListener('click', onUnlock);
   }
 
   setLoadStatus(text) {    const el = document.getElementById('load-status');

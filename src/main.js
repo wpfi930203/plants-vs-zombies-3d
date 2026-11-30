@@ -126,6 +126,13 @@ const testMode = params.has('unlock') || params.has('debug');
 const selectProgress = () => (testMode ? Object.fromEntries(LEVELS.map((_, i) => [i, true])) : progress);
 try { progress = JSON.parse(localStorage.getItem('pvz3d.progress') || '{}'); } catch (e) { progress = {}; }
 
+function unlockAll() {
+  LEVELS.forEach((_, i) => { progress[i] = true; });
+  try { localStorage.setItem('pvz3d.progress', JSON.stringify(progress)); } catch (e) { /* ignore */ }
+  ui.showLevelSelect(LEVELS, selectProgress(), pickLevel, unlockAll);
+  ui.hint('已解锁全部关卡（测试模式）', 1800);
+}
+
 async function pickLevel(i) {
   audio.init();
   ui.hideOverlay();
@@ -137,13 +144,13 @@ async function pickLevel(i) {
 // 初始覆盖层上的「开始游戏」→ 打开关卡选择
 ui.setStartHandler(() => {
   audio.init();
-  ui.showLevelSelect(LEVELS, selectProgress(), pickLevel);
+  ui.showLevelSelect(LEVELS, selectProgress(), pickLevel, unlockAll);
 });
 
 document.getElementById('levels').addEventListener('click', (e) => {
   e.stopPropagation();
   if (game.state === 'playing') game.state = 'idle';
-  ui.showLevelSelect(LEVELS, selectProgress(), pickLevel);
+  ui.showLevelSelect(LEVELS, selectProgress(), pickLevel, unlockAll);
 });
 
 ui.setLoadStatus('正在加载 3D 模型…');
@@ -204,7 +211,7 @@ function autoBoard() {
 async function boot() {
   if (!autoStart) {
     ui.setLoadStatus('');
-    ui.showLevelSelect(LEVELS, selectProgress(), pickLevel);
+    ui.showLevelSelect(LEVELS, selectProgress(), pickLevel, unlockAll);
     return;
   }
 
@@ -286,5 +293,5 @@ async function boot() {
 
 boot().catch((err) => {
   showError(String(err));
-  ui.showLevelSelect(LEVELS, selectProgress(), pickLevel);
+  ui.showLevelSelect(LEVELS, selectProgress(), pickLevel, unlockAll);
 });

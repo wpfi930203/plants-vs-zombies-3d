@@ -25,7 +25,9 @@
 
 ### 调试模式
 
-- `?unlock=1`：**全部关卡解锁**（不看通关进度），方便直接跳关调试；`?debug=1` 同样会解锁
+- 关卡选择页底部有 **「🔓 测试模式：解锁全部关卡」** 按钮，点一下全部解锁并记录到 localStorage
+- `?unlock=1` / `?debug=1`：URL 上直接带上也能全解锁
+- 开发服务器已改成 `tools/serve.py`（`Cache-Control: no-store`），改完代码**普通刷新**即可，不用 Ctrl+F5
 - `?level=N&autostart=1&demo=1&t=秒数`：直接进第 N 关、自动铺满阵容、快进到指定秒数
 - `?debug=1` 会在顶部显示 `t / wave / zombies / sun / state`，并把 `window.__game` 暴露给控制台
 - `node tools/test-levels.mjs 1=320 2=340 ...`：用 playwright-core 驱动本机 Chrome 批量跑，输出每关结局
