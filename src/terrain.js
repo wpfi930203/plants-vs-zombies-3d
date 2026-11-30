@@ -37,24 +37,63 @@ export function createTerrain(scene, level) {
     }
   }
 
-  /* ---------- 斜坡（斜坡保龄球） ---------- */
+  /* ---------- 斜坡（斜坡保龄球）：沿 X 轴下坡，僵尸从右侧走上坡 ---------- */
+  let slope = null;
   if (m.slope) {
-    const rampMat = new THREE.MeshStandardMaterial({ color: 0xa9744a, roughness: 0.9 });
-    const rampW = m.slope.cols.length * CELL;
-    const rise = 1.4;
-    const ramp = new THREE.Mesh(new THREE.BoxGeometry(rampW, 0.35, LAWN_H), rampMat);
-    ramp.position.set(-LAWN_W / 2 + rampW / 2, rise / 2, 0);
-    ramp.rotation.z = -Math.atan2(rise, rampW) * 0.9;
-    ramp.castShadow = true;
-    ramp.receiveShadow = true;
-    group.add(ramp);
-    // 缓冲垫
+    const cols = m.slope.cols;
+    const x0 = colX(cols[0]) - CELL / 2;                 // 坡顶（靠房子）
+    const x1 = colX(cols[cols.length - 1]) + CELL / 2;   // 坡底
+    const H = m.slope.height || 1.5;
+    const run = x1 - x0;
+    const L = Math.hypot(run, H);
+    const tilt = Math.atan2(H, run);
+
+    slope = {
+      cols, x0, x1, height: H,
+      yAt(x) {
+        if (x <= x0) return H;
+        if (x >= x1) return 0;
+        return (H * (x1 - x)) / run;
+      },
+      onRange(x) { return x > x0 - 0.2 && x < x1 + 0.2; },
+      onCol(col) { return cols.includes(col); },
+    };
+
+    const rampMat = new THREE.MeshStandardMaterial({ color: 0xa9744a, roughness: 0.92 });
+    const board = new THREE.Mesh(new THREE.BoxGeometry(L, 0.26, LAWN_H - 0.2), rampMat);
+    board.rotation.z = -tilt;
+    board.position.set((x0 + x1) / 2, H / 2, 0);
+    board.castShadow = true;
+    board.receiveShadow = true;
+    group.add(board);
+
+    // 两侧护栏
+    for (const s2 of [-1, 1]) {
+      const rail = new THREE.Mesh(
+        new THREE.BoxGeometry(L, 0.36, 0.14),
+        new THREE.MeshStandardMaterial({ color: 0x8a5a2b, roughness: 0.85 }),
+      );
+      rail.rotation.z = -tilt;
+      rail.position.set((x0 + x1) / 2, H / 2 + 0.2, s2 * (LAWN_H / 2 - 0.1));
+      rail.castShadow = true;
+      group.add(rail);
+    }
+
+    // 坡底缓冲垫
     const pad = new THREE.Mesh(
-      new THREE.BoxGeometry(0.5, 0.25, LAWN_H),
+      new THREE.BoxGeometry(0.45, 0.2, LAWN_H - 0.2),
       new THREE.MeshStandardMaterial({ color: 0xd64b3a, roughness: 0.8 }),
     );
-    pad.position.set(-LAWN_W / 2 + rampW + 0.25, 0.12, 0);
+    pad.position.set(x1 + 0.2, 0.1, 0);
     group.add(pad);
+
+    // 坡顶警示条
+    const lip = new THREE.Mesh(
+      new THREE.BoxGeometry(0.3, 0.16, LAWN_H - 0.2),
+      new THREE.MeshStandardMaterial({ color: 0xf0d43a, roughness: 0.7 }),
+    );
+    lip.position.set(x0 + 0.15, H + 0.06, 0);
+    group.add(lip);
   }
 
   /* ---------- 矮墙（迷雾矮墙阵） ---------- */
@@ -140,6 +179,7 @@ export function createTerrain(scene, level) {
     view: 'surface',
     laneY,
     laneCount,
+    slope,
   };
 
   state.wallAt = (c, l) => {

@@ -140,6 +140,11 @@ export class Game {
     return this.terrain ? this.terrain.laneY(lane) : 0;
   }
 
+  slopeY(x) {
+    const sl = this.terrain && this.terrain.slope;
+    return sl ? sl.yAt(x) : 0;
+  }
+
   /* ================= 输入 ================= */
 
   selectPlant(key) {
@@ -252,6 +257,12 @@ export class Game {
     if (this.sun < def.cost) { this.ui.hint(`阳光不够，需要 ${def.cost}`); fail('sun'); return; }
     if (this.cooldowns[type] > 0) { this.ui.hint(`${def.name} 还在冷却`); fail('cooldown'); return; }
 
+    // 滚石坚果只能种在斜坡上
+    if (type === 'springnut' && !(this.terrain && this.terrain.slope && this.terrain.slope.onCol(col))) {
+      this.ui.hint('滚石坚果只能种在斜坡上');
+      return;
+    }
+
     // 矮墙占位
     if (this.terrain && this.terrain.wallAt(col, lane)) {
       this.ui.hint('这里被矮墙占着，种不了');
@@ -290,7 +301,9 @@ export class Game {
     }
 
     const { group, mixer } = this.assets.instance('plant', type);
-    const y0 = this.laneY(lane) + (isWater && def.layer === 'bottom' ? -2.3 : 0) + (isWater && type !== 'anglerkelp' && type !== 'lilypad' ? 0.12 : 0);
+    const y0 = this.laneY(lane) + this.slopeY(colX(col))
+      + (isWater && def.layer === 'bottom' ? -2.3 : 0)
+      + (isWater && type !== 'anglerkelp' && type !== 'lilypad' ? 0.12 : 0);
     group.position.set(colX(col), y0, laneZ(lane));
     group.rotation.y = PLANT_FACE_Y;
     this.root.add(group);
@@ -439,7 +452,35 @@ export class Game {
     if (!inst.placeholder && inst.aliased) {
       const h = buildZombieHat(type);
       if (h.children.length) {
-        h.position.y = def.height * 0.92;
+        // 头顶 = 中轴附近的最高点（僵尸双手前伸比头还高，不能直接取全局最高）
+        group.updateMatrixWorld(true);
+        const box = new THREE.Box3().setFromObject(group);
+        const size = new THREE.Vector3();
+        const mid = new THREE.Vector3();
+        box.getSize(size);
+        box.getCenter(mid);
+        const rx = size.x * 0.3;
+        const rz = size.z * 0.3;
+
+        const v = new THREE.Vector3();
+        let top = null;
+        group.traverse((o) => {
+          if (!o.isMesh || !o.geometry || !o.geometry.attributes.position) return;
+          const pos = o.geometry.attributes.position;
+          for (let i = 0; i < pos.count; i += 3) {
+            v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld);
+            if (Math.abs(v.x - mid.x) > rx || Math.abs(v.z - mid.z) > rz) continue;
+            if (!top || v.y > top.y) top = v.clone();
+          }
+        });
+
+        const k = Math.max(0.85, Math.min(1.6, size.y / 1.9));
+        h.scale.setScalar(k * 1.25);
+        if (top) {
+          h.position.set(top.x, top.y - 0.02 * k, top.z);
+        } else {
+          h.position.set(mid.x, box.max.y - size.y * 0.14, mid.z);
+        }
         group.add(h);
         hat = h;
       }
@@ -472,7 +513,7 @@ export class Game {
     }
 
     const x = SPAWN_X + rand(0, 0.5);
-    const by = this.laneY(lane);
+    const by = this.laneY(lane) + this.slopeY(x);
     group.position.set(x, by, laneZ(lane));
     group.rotation.y = ZOMBIE_FACE_Y;
     this.root.add(group);
@@ -591,7 +632,7 @@ export class Game {
     g.position.set(plant.x, (plant.baseY || 0) + 0.45, plant.z);
     this.root.add(g);
     this.effects.push({
-      kind: 'puff', mesh: g, life: 0.9, max: 0.9, vx: 9, vy: 0, vz: 0, grow: 0.2,
+      kind: 'puff', mesh: g, life: 1.1, max: 1.1, vx: 9.5, vy: -1.2, vz: 0, grow: 0.2,
     });
 
     let hits = 0;
@@ -919,11 +960,11 @@ export class Game {
           break;
         }
         case 'springnut': {
+          // 周期性滚石：站在坡上不断往下滚
           p.timer -= dt;
-          if (p.timer <= 0 && !p.rolled) {
-            p.rolled = true;
+          if (p.timer <= 0) {
+            p.timer = p.def.interval || 3.5;
             this.launchRoller(p);
-            this.removePlant(p);
           }
           break;
         }
@@ -1106,6 +1147,7 @@ export class Game {
       if (z.stunT > 0) z.stunT -= dt;
       if (z.slowT > 0) z.slowT -= dt;
       let speed = z.speed * (z.slowT > 0 ? 0.5 : 1);
+      if (this.terrain && this.terrain.slope && this.terrain.slope.onRange(z.x)) speed *= 0.8; // 上坡减速
       if (z.type === 'dolphin' && this.terrain && this.terrain.flooded) speed *= (z.def.surge || 1.8);
       if (z.stunT > 0) speed = 0;
 
@@ -1182,6 +1224,9 @@ export class Game {
       }
 
       z.group.position.x = z.x;
+      if (this.terrain && this.terrain.slope) {
+        z.baseY = this.laneY(z.lane) + this.slopeY(z.x);
+      }
       const bob = Math.abs(Math.sin(z.walk)) * 0.045;
       z.group.position.y = (z.baseY || 0) + bob;
       // 啃植物时前倾

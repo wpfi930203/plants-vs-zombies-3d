@@ -121,6 +121,9 @@ loop();
 /* ---------------- 关卡 / 资源 / 开始 ---------------- */
 const startLevel = Math.max(0, Math.min(LEVELS.length - 1, Number(params.get('level') || 1) - 1));
 let progress = {};
+// 测试模式：?unlock=1 或 ?debug=1 时全部关卡可选
+const testMode = params.has('unlock') || params.has('debug');
+const selectProgress = () => (testMode ? Object.fromEntries(LEVELS.map((_, i) => [i, true])) : progress);
 try { progress = JSON.parse(localStorage.getItem('pvz3d.progress') || '{}'); } catch (e) { progress = {}; }
 
 async function pickLevel(i) {
@@ -134,13 +137,13 @@ async function pickLevel(i) {
 // 初始覆盖层上的「开始游戏」→ 打开关卡选择
 ui.setStartHandler(() => {
   audio.init();
-  ui.showLevelSelect(LEVELS, progress, pickLevel);
+  ui.showLevelSelect(LEVELS, selectProgress(), pickLevel);
 });
 
 document.getElementById('levels').addEventListener('click', (e) => {
   e.stopPropagation();
   if (game.state === 'playing') game.state = 'idle';
-  ui.showLevelSelect(LEVELS, progress, pickLevel);
+  ui.showLevelSelect(LEVELS, selectProgress(), pickLevel);
 });
 
 ui.setLoadStatus('正在加载 3D 模型…');
@@ -176,6 +179,15 @@ function autoBoard() {
     }
 
     // 陆地行
+    if (has('springnut') && game.terrain && game.terrain.slope) {
+      // 斜坡关：滚石坚果种在坡上（col1），阳光放在坡顶
+      plantAt('springnut', 1, lane);
+      if (sun) plantAt(sun, 0, lane);
+      for (const c of [2, 3, 4]) plantAt(shooter, c, lane);
+      if (has('wallnut')) plantAt('wallnut', 6, lane);
+      continue;
+    }
+
     if (sun) {
       plantAt(sun, 0, lane);
       plantAt(sun, 1, lane);
@@ -192,7 +204,7 @@ function autoBoard() {
 async function boot() {
   if (!autoStart) {
     ui.setLoadStatus('');
-    ui.showLevelSelect(LEVELS, progress, pickLevel);
+    ui.showLevelSelect(LEVELS, selectProgress(), pickLevel);
     return;
   }
 
@@ -274,5 +286,5 @@ async function boot() {
 
 boot().catch((err) => {
   showError(String(err));
-  ui.showLevelSelect(LEVELS, progress, pickLevel);
+  ui.showLevelSelect(LEVELS, selectProgress(), pickLevel);
 });

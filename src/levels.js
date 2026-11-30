@@ -7,7 +7,7 @@ Object.assign(PLANTS, {
   springnut: {
     name: '弹簧滚石坚果', cost: 75, cooldown: 15, hp: 300,
     icon: '🌰', color: 0xb97b3a, height: 1.2, kind: 'roller',
-    rollDelay: 0.8, rollDamage: 420, bounceDamage: 200,
+    rollDelay: 1.0, interval: 3.5, rollDamage: 420, bounceDamage: 200,
     desc: '放上斜坡后会滚下去，撞飞一路僵尸并弹跳一次',
   },
   kernelpult: {
@@ -92,13 +92,13 @@ export const LEVELS = [
     waves: 5,
     plants: ['sunflower', 'peashooter', 'springnut', 'wallnut', 'snowpea'],
     waveList: W([
-      { basic: 3 },
       { basic: 3, skate: 1 },
       { basic: 4, skate: 2 },
-      { basic: 4, cone: 2, skate: 2 },
-      { basic: 5, cone: 2, bucket: 1, skate: 3, final: true },
+      { basic: 4, cone: 2, skate: 3 },
+      { basic: 5, cone: 3, skate: 3 },
+      { basic: 5, cone: 3, bucket: 2, skate: 4, final: true },
     ]),
-    mechanics: { slope: { cols: [0, 1] } },
+    mechanics: { slope: { cols: [0, 1], height: 1.8 } },
   },
 
   {
