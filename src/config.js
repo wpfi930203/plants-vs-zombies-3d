@@ -12,9 +12,9 @@ export const colX = (c) => X0 + c * CELL;
 export const laneZ = (l) => Z0 + l * CELL;
 
 export const HOUSE_X = -9.2;    // 房子所在
-export const MOWER_X = -7.2;    // 割草机
-export const SPAWN_X = 9.0;     // 僵尸出生
-export const DEATH_X = -7.0;    // 僵尸越过这里就算失败
+export const MOWER_X = -8.05;   // 割草机（移出第 1 列的植物占位）
+export const SPAWN_X = 8.25;    // 僵尸出生（在栅栏内侧，避免开局穿栅栏）
+export const DEATH_X = -8.6;    // 僵尸越过割草机才会判负
 
 export const START_SUN = 50;
 

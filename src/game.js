@@ -1166,20 +1166,28 @@ export class Game {
         continue;
       }
 
-      /* ---- 矮墙阻挡 ---- */
-      if (this.terrain) {
-        const c = Math.round((z.x - colX(0)) / CELL);
-        const w = (c >= 0 && c < COLS) ? this.terrain.wallAt(c, z.lane) : null;
-        if (w && !w.laddered) {
-          if (z.def.ladder) {
-            w.laddered = true;
-            this.puff(colX(w.col), 1.7, laneZ(w.lane), 0xffd166, 8);
-            this.ui.hint('梯子僵尸架起了梯子，后面的僵尸能翻墙了！');
-          } else {
-            this.terrain.decayWall(w, z.def.dps * dt * 1.8);
+      /* ---- 矮墙阻挡：停在墙外，不打进墙里 ---- */
+      if (this.terrain && this.terrain.walls.size) {
+        let wall = null;
+        for (const w of this.terrain.walls.values()) {
+          if (w.lane !== z.lane || w.laddered) continue;
+          const wx = colX(w.col);
+          if (wx > z.x - 1.0 && wx < z.x + 1.4) { wall = w; break; }
+        }
+        if (wall) {
+          // 墙右边缘 + 僵尸半个身位，避免身体插进砖里
+          const stopX = colX(wall.col) + CELL * 0.5 + 0.5;
+          if (z.x <= stopX) {
+            z.x = stopX;
+            if (z.def.ladder) {
+              wall.laddered = true;
+              this.puff(colX(wall.col), 1.7, laneZ(wall.lane), 0xffd166, 8);
+              this.ui.hint('梯子僵尸架起了梯子，后面的僵尸能翻墙了！');
+            } else {
+              this.terrain.decayWall(wall, z.def.dps * dt * 1.8);
+            }
             z.walk += dt * 4;
-            z.group.position.x = z.x;
-            z.group.position.y = z.baseY + Math.abs(Math.sin(z.walk)) * 0.045;
+            z.group.position.set(z.x, (z.baseY || 0) + Math.abs(Math.sin(z.walk)) * 0.045, laneZ(z.lane));
             continue;
           }
         }
@@ -1205,7 +1213,7 @@ export class Game {
         if (p.lane !== z.lane) continue;
         if ((p.layer || 'surface') !== (z.layer || 'surface')) continue;
         const dx = z.x - p.x;
-        if (dx >= -0.15 && dx <= 0.62) { food = p; break; }
+        if (dx >= 0.15 && dx <= 0.78) { food = p; break; }
       }
 
       if (food) {

@@ -111,12 +111,12 @@ export const LEVELS = [
       { basic: 3 },
       { basic: 4 },
       { basic: 3, ladder: 1 },
-      { basic: 3, cone: 1, ladder: 1 },
-      { basic: 3, cone: 1, bucket: 1, ladder: 2, final: true },
+      { basic: 3, cone: 1 },
+      { basic: 3, cone: 1, bucket: 1, ladder: 1, final: true },
     ]),
     mechanics: {
       walls: [[2, 1], [3, 3], [5, 0], [4, 4], [6, 2], [7, 1]],
-      wallHp: 900,
+      wallHp: 1300,
     },
   },
 

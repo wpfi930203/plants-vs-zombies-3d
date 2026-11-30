@@ -83,13 +83,13 @@ export function createWorld(canvas) {
   const woodMat = new THREE.MeshStandardMaterial({ color: 0xb9a06b, roughness: 0.9 });
   for (let z = -LAWN_H / 2 - 1; z <= LAWN_H / 2 + 1; z += 1.2) {
     const post = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.25, 0.16), woodMat);
-    post.position.set(SPAWN_X - 0.6, 0.6, z);
+    post.position.set(8.95, 0.6, z);
     post.castShadow = true;
     fence.add(post);
   }
   for (const y of [0.42, 0.86]) {
     const rail = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.12, LAWN_H + 2.4), woodMat);
-    rail.position.set(SPAWN_X - 0.6, y, 0);
+    rail.position.set(8.95, y, 0);
     rail.castShadow = true;
     fence.add(rail);
   }
