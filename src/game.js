@@ -96,7 +96,7 @@ export class Game {
     this.levelPlants = this.level.plants.slice();
     this.sun = this.level.startSun ?? START_SUN;
     this.cooldowns = {};
-    for (const k of PLANT_ORDER) this.cooldowns[k] = 0;
+    for (const k of this.levelPlants) this.cooldowns[k] = 0;
 
     this.selected = null;
     this.shovelActive = false;
@@ -840,7 +840,7 @@ export class Game {
     dt = Math.min(dt, 0.05);
     this.time += dt;
 
-    for (const k of PLANT_ORDER) {
+    for (const k of this.levelPlants) {
       if (this.cooldowns[k] > 0) this.cooldowns[k] = Math.max(0, this.cooldowns[k] - dt);
     }
 
@@ -874,7 +874,7 @@ export class Game {
       (this.waveIndex + (this.waveState === 'active' ? 0.5 : 1)) / this.waves.length, 0, 1,
     );
     const cdRatio = {};
-    for (const k of PLANT_ORDER) {
+    for (const k of this.levelPlants) {
       cdRatio[k] = this.cooldowns[k] > 0 ? this.cooldowns[k] / PLANTS[k].cooldown : 0;
     }
     this.ui.sync({
